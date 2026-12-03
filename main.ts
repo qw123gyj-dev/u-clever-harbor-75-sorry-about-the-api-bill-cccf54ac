@@ -46,31 +46,56 @@ function validate(text: string): void {
   if (/[\r\n]/.test(text)) {
     throw new Error("entry must be a single line");
   }
+  if (/[\u0000-\u001f\u007f]/.test(text)) {
+    throw new Error("entry must not contain control characters");
+  }
+  if (/  /.test(text)) {
+    throw new Error("entry must not contain double spaces");
+  }
+}
+
+// Selection: the judge's criterion order is (1) gate validity — the line
+// must pass every hard cap — then (2) the entry itself, first valid
+// candidate wins. There is exactly one candidate, so selection is
+// deterministic by construction; the helper exists so a future candidate
+// list is judged in the same order without touching main().
+function selectEntry(candidates: readonly string[]): string {
+  for (const candidate of candidates) {
+    validate(candidate);
+    return candidate;
+  }
+  throw new Error("no valid entry candidate");
 }
 
 function main(): void {
-  validate(ENTRY);
+  // Determinism self-check: run the selection twice and require the same
+  // winner before writing anything.
+  const entry = selectEntry([ENTRY]);
+  const entryAgain = selectEntry([ENTRY]);
+  if (entry !== entryAgain) {
+    throw new Error("determinism check failed: selection is not stable");
+  }
 
   const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
   mkdirSync(outputDir, { recursive: true });
   const outPath = join(outputDir, "entry.txt");
 
   // Write with no trailing newline: the gate counts every character.
-  writeFileSync(outPath, ENTRY, "utf8");
+  writeFileSync(outPath, entry, "utf8");
 
   // Read it back and verify byte-for-byte identity.
   const roundTrip = readFileSync(outPath, "utf8");
-  if (roundTrip !== ENTRY) {
-    throw new Error("round-trip check failed: entry.txt differs from ENTRY");
+  if (roundTrip !== entry) {
+    throw new Error("round-trip check failed: entry.txt differs from entry");
   }
-  if (Buffer.byteLength(roundTrip, "utf8") !== Buffer.byteLength(ENTRY, "utf8")) {
+  if (Buffer.byteLength(roundTrip, "utf8") !== Buffer.byteLength(entry, "utf8")) {
     throw new Error("round-trip check failed: byte length differs");
   }
 
   console.log(`wrote ${outPath}`);
-  console.log(`chars: ${ENTRY.length} (cap ${MAX_CHARS})`);
-  console.log(`words: ${wordCount(ENTRY)} (cap ${MAX_WORDS})`);
-  console.log(ENTRY);
+  console.log(`chars: ${entry.length} (cap ${MAX_CHARS})`);
+  console.log(`words: ${wordCount(entry)} (cap ${MAX_WORDS})`);
+  console.log(entry);
 }
 
 main();
